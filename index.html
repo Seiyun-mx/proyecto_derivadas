@@ -35,7 +35,7 @@ input{width:100%;margin:0;height:30px;accent-color:var(--blue)}
 .verdict[data-s=ok]{background:var(--oks);color:var(--ok)} .verdict[data-s=warn]{background:var(--warns);color:var(--warn)} .verdict[data-s=bad]{background:var(--bads);color:var(--bad)}
 svg{display:block;width:100%;height:auto;overflow:visible}
 svg text{fill:var(--mut);font:600 13px Inter,sans-serif}
-ol{margin:0;padding-left:22px}
+ol,ul{margin:0;padding-left:22px}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 @media (max-width:640px){.two,.three{grid-template-columns:minmax(0,1fr)}svg text{font-size:21px}}
 </style>
@@ -45,6 +45,41 @@ ol{margin:0;padding-left:22px}
   <h1>Matemáticas contra el Cibercrimen</h1>
   <p class="mut">Detectar un ataque DDoS midiendo qué tan rápido crece el tráfico.</p>
 </header>
+
+<section>
+  <h2>¿Por qué se usa esta fórmula?</h2>
+  <p>Un ataque DDoS ocurre cuando muchos equipos saturan un servidor para que deje de funcionar. Para detectarlo no basta con saber cuánto tráfico llega: hay que medir qué tan rápido crece. En este caso, la botnet se modela con un crecimiento cuadrático.</p>
+  <div class="card">
+    <div class="eq">V(t) = 1500 + a(t − 120)²</div>
+    <ul>
+      <li><b>V(t):</b> peticiones por segundo en el segundo t.</li>
+      <li><b>1500:</b> tráfico normal, antes del ataque.</li>
+      <li><b>t − 120:</b> segundos que lleva el ataque, que inicia en el segundo 120.</li>
+      <li><b>Al cuadrado:</b> el tráfico no sube a un ritmo fijo, cada segundo crece más rápido que el anterior.</li>
+      <li><b>a:</b> fuerza del ataque. En el caso vale 15.</li>
+    </ul>
+    <p class="small mut">La fórmula es un modelo para este caso y se usa desde t = 120. Otro ataque podría crecer de forma distinta.</p>
+  </div>
+  <h2>¿Cómo se mide todo?</h2>
+  <div class="card">
+    <h3>Velocidad (req/s)</h3>
+    <p>Se cuentan las peticiones que llegan cada segundo. Con t = 125: 1500 + 15·5² = <b>1,875</b>.</p>
+    <h3>Aceleración (req/s²)</h3>
+    <p>Es la derivada de la velocidad e indica qué tan rápido sube. La derivada de 1500 es 0, porque es constante, y la de 15(t − 120)² es 30(t − 120). Con t = 125: <b>150</b>. En la gráfica es la inclinación de la recta tangente.</p>
+    <h3>Límites</h3>
+    <p>Se bloquea si la velocidad pasa de <b>8,000</b> o la aceleración pasa de <b>200</b>. Con una aceleración mayor que 100 hay alerta amarilla. En un sistema real, los límites se ajustan según su tráfico habitual.</p>
+    <h3>Momento de detección y margen</h3>
+    <p>La aceleración llega a 200 en t = 126.67. Como se mide cada segundo, el bloqueo ocurre en <b>t = 127</b>. Sin bloqueo, el servidor llegaría a 10,000 en t = 143.8, así que el margen es de <b>16.8 segundos</b>.</p>
+    <h3>Derivada con mediciones reales</h3>
+    <p>Un sistema puede estimar la aceleración restando dos mediciones separadas por 1 segundo:</p>
+    <div class="eq">A ≈ [V(t) − V(t − 1)] / 1</div>
+    <p>Ejemplo en t = 127: 2,235 − 2,040 = <b>195</b>. La derivada exacta da 210. La estimación es el promedio del último segundo, por eso va un poco atrasada y bloquearía en <b>t = 128</b>.</p>
+    <h3>Integral: peticiones acumuladas</h3>
+    <p>Integrar la velocidad suma todas las peticiones recibidas desde que inicia el ataque:</p>
+    <div class="eq">P = ∫<sub>120</sub><sup>t</sup> [1500 + 15(x − 120)²] dx<br>P = 1500(t − 120) + 5(t − 120)³</div>
+    <p>Ejemplo en t = 127: 1500·7 + 5·7³ = 10,500 + 1,715 = <b>12,215 peticiones</b>. De ellas, 1,715 corresponden al ataque.</p>
+  </div>
+</section>
 
 <section>
   <h2>El caso: CyberShop MX</h2>
@@ -68,10 +103,12 @@ ol{margin:0;padding-left:22px}
   <div class="card">
     <h3>La gráfica</h3>
     <div id="g"></div>
-    <p class="small mut"><b style="color:var(--blue)">Azul:</b> tráfico V(t). <b style="color:var(--pink)">Rosa:</b> recta tangente; su pendiente es la aceleración A(t).</p>
+    <p class="small mut"><b style="color:var(--blue)">Azul:</b> tráfico V(t). <b style="color:var(--pink)">Rosa:</b> recta tangente; su pendiente es la aceleración A(t). <b>Sombreado:</b> la integral, o peticiones acumuladas desde t = 120.</p>
   </div>
 
   <div class="card"><h3>4. ¿Cuándo se detecta?</h3><div class="eq" id="m4"></div></div>
+  <div class="card"><h3>5. Derivada con mediciones reales</h3><div class="eq" id="m5"></div></div>
+  <div class="card"><h3>6. Integral: peticiones acumuladas</h3><div class="eq" id="m6"></div></div>
 </section>
 
 <section>
@@ -110,13 +147,19 @@ function draw(){
   $('v').innerHTML={bad:'<strong>⛔ Ataque DDoS: bloquear</strong>Se superó al menos un límite.',warn:'<strong>⚠️ Alerta amarilla</strong>La aceleración sube, pero aún no pasa de 200.',ok:'<strong>✅ Tráfico normal</strong>No hay señal de ataque.'}[s]+(v>=10000?' Sin bloqueo, el servidor ya estaría saturado.':'');
   const cross=120+200/(2*a),det=Math.floor(cross)+1,col=120+Math.sqrt(8500/a);
   $('m4').innerHTML=`2·${K}·(t − 120) = 200<br>t = 120 + <span class="frac"><span>200</span><span>${2*a}</span></span> = <b>${f(cross,2)} s</b><br>Bloqueo en el segundo <b>${det}</b><br><br>1500 + ${K}·(t − 120)² = 10000<br>Saturación: t = <b>${f(col,1)} s</b><br><span class="res">Margen: <b>${f(col-det,1)} s</b></span>`;
+  const prev=V(t-1),est=v-prev,estDet=120+Math.floor((200/a+1)/2)+1;
+  $('m5').innerHTML=u<1?'En t = 120 todavía no hay crecimiento:<br><span class="res">A ≈ <b>0</b> req/s²</span>':`A ≈ V(${T}) − V(<b>${t-1}</b>)<br>A ≈ ${f(v)} − ${f(prev)}<br><span class="res">A ≈ <b>${f(est)}</b> req/s²</span><br>Exacta: ${f(A)} · Diferencia: ${f(A-est)}`;
+  $('m5').innerHTML+=`<br>Con este método se bloquea en t = <b>${estDet}</b>`;
+  const base=1500*u,extra=a*u**3/3,us=Math.sqrt(8500/a);
+  $('m6').innerHTML=`P = ∫<sub>120</sub><sup>${t}</sup> [1500 + ${K}(x − 120)²] dx<br>P = 1500·${u} + <span class="frac"><span>${K}·${u}³</span><span>3</span></span><br>P = ${f(base)} + ${f(extra)}<br><span class="res">P = <b>${f(base+extra)}</b> peticiones</span><br>Del ataque: <b>${f(extra)}</b><br><br>Sin bloqueo, al saturar (t = ${f(120+us,1)}):<br>P ≈ <b>${f(1500*us+a*us**3/3)}</b>, del ataque ≈ <b>${f(a*us**3/3)}</b>`;
   const X=x=>50+(x-120)/30*540,Y=y=>270-y/12000*250;
+  let area=`M${X(120)} 270`; for(let x=120;x<=t;x+=.25) area+=`L${X(x)} ${Y(V(x))}`; area+=`L${X(t)} 270Z`;
   let d=''; for(let x=120;x<=150;x+=.25) d+=(d?'L':'M')+X(x)+' '+Y(V(x));
   const lim=(y,c,n)=>`<line x1="50" x2="590" y1="${Y(y)}" y2="${Y(y)}" style="stroke:var(${c});stroke-width:2;stroke-dasharray:7 5"/><text x="56" y="${Y(y)-6}">${n}</text>`;
   $('g').innerHTML=`<svg viewBox="0 0 600 300" role="img" aria-label="Tráfico en el tiempo con su recta tangente"><clipPath id="c"><rect x="50" y="20" width="540" height="250"/></clipPath>
   <line x1="50" x2="590" y1="270" y2="270" style="stroke:var(--line)"/>${[120,125,130,135,140,145,150].map(x=>`<text x="${X(x)}" y="290" text-anchor="middle">${x}</text>`).join('')}
   ${lim(10000,'--mut','Capacidad 10,000')}${lim(8000,'--bad','Límite 8,000')}
-  <g clip-path="url(#c)" fill="none"><path d="${d}" style="stroke:var(--blue);stroke-width:4"/><line x1="${X(t-6)}" y1="${Y(v-6*A)}" x2="${X(t+6)}" y2="${Y(v+6*A)}" style="stroke:var(--pink);stroke-width:2.5"/></g>
+  <g clip-path="url(#c)" fill="none"><path d="${area}" style="fill:var(--blue);fill-opacity:.18"/><path d="${d}" style="stroke:var(--blue);stroke-width:4"/><line x1="${X(t-6)}" y1="${Y(v-6*A)}" x2="${X(t+6)}" y2="${Y(v+6*A)}" style="stroke:var(--pink);stroke-width:2.5"/></g>
   ${v<=12000?`<circle cx="${X(t)}" cy="${Y(v)}" r="7" style="fill:var(--blue);stroke:var(--card);stroke-width:2"/>`:'<text x="590" y="16" text-anchor="end">El punto queda fuera de la gráfica</text>'}</svg>`;
 }
 $('t').oninput=$('a').oninput=draw; draw();
