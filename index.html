@@ -48,6 +48,12 @@ ol,ul{margin:0;padding-left:22px}
 
 <section>
   <h2>¿Por qué se usa esta fórmula?</h2>
+  <div class="card">
+    <div class="eq">V(t) = V₀ + a(t − t₀)²</div>
+    <div class="eq">A(t) = <span class="frac"><span>dV</span><span>dt</span></span> = 2a(t − t₀)</div>
+    <div class="eq">A(t) ≈ <span class="frac"><span>V(t) − V(t − Δt)</span><span>Δt</span></span></div>
+    <div class="eq">P(t) = ∫<sub>t₀</sub><sup>t</sup> V(x) dx = V₀(t − t₀) + <span class="frac"><span>a(t − t₀)³</span><span>3</span></span></div>
+  </div>
   <p>Un ataque DDoS ocurre cuando muchos equipos saturan un servidor para que deje de funcionar. Para detectarlo no basta con saber cuánto tráfico llega: hay que medir qué tan rápido crece. En este caso, la botnet se modela con un crecimiento cuadrático.</p>
   <div class="card">
     <div class="eq">V(t) = 1500 + a(t − 120)²</div>
